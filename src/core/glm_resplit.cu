@@ -558,18 +558,13 @@ bool Glm5Model::snap_from_slot(const std::vector<uint8_t>& slot, int64_t n_pos, 
         }
         cudaSetDevice(m->dev_);
         cudaStreamSynchronize(m->fast_->cs);
-        if (m->snap_ == nullptr && n_rec > 0 &&
-            cudaMalloc(&m->snap_, (size_t) n_rec * (size_t) sz.run * sizeof(float)) != cudaSuccess) {
-            cudaGetLastError();
-            m->snap_ = nullptr;
+        // (host or device memory, as the model keeps its snapshot: snap_host_, upstream's MAYA_GLM_MULTI_HOST_SNAP)
+        if (!snap_buf_alloc(&m->snap_, (size_t) n_rec * (size_t) sz.run, m->snap_host_)) {
             cudaSetDevice(dev_);
             err = "the snapshot did not allocate";
             return false;
         }
-        if (n_dsa > 0 && m->snap_pool_ == nullptr &&
-            cudaMalloc(&m->snap_pool_, n_dsa * (size_t) sz.pool_rec * sizeof(float)) != cudaSuccess) {
-            cudaGetLastError();
-            m->snap_pool_ = nullptr;
+        if (!snap_buf_alloc(&m->snap_pool_, n_dsa * (size_t) sz.pool_rec, m->snap_host_)) {
             cudaSetDevice(dev_);
             err = "the snapshot did not allocate";
             return false;
@@ -585,7 +580,7 @@ bool Glm5Model::snap_from_slot(const std::vector<uint8_t>& slot, int64_t n_pos, 
                 err = "the slot's layout differs from this model's";
                 return false;
             }
-            if (cudaMemcpy(dst, slot.data() + src[k].at, (size_t) floats * sizeof(float), cudaMemcpyHostToDevice) !=
+            if (cudaMemcpy(dst, slot.data() + src[k].at, (size_t) floats * sizeof(float), cudaMemcpyDefault) !=
                 cudaSuccess) {
                 cudaGetLastError();
                 cudaSetDevice(dev_);
